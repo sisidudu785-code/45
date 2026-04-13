@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Тренажер: Порядок действий</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Фон - Картинка 4 */
+        .background {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: url('4.png') no-repeat center center;
+            background-size: cover;
+            z-index: -1;
+        }
+        /* Затемнение фона для читаемости */
+        .overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 255, 255, 0.6);
+            z-index: -1;
+        }
+
+        h1 {
+            color: #333;
+            margin-top: 20px;
+            text-shadow: 1px 1px 2px white;
+        }
+
+        /* Зона слотов (куда бросать) */
+        .slots-container {
+            display: flex;
+            gap: 20px;
+            margin: 30px 0;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .slot {
+            width: 220px;
+            height: 220px;
+            border: 3px dashed #ccc;
+            border-radius: 15px;
+            background: rgba(255, 255, 255, 0.8);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            transition: 0.3s;
+        }
+
+        .slot.drag-over {
+            border-color: #2196F3;
+            background: rgba(33, 150, 243, 0.2);
+            transform: scale(1.05);
+        }
+
+        .slot-number {
+            position: absolute;
+            top: -15px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #2196F3;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 18px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        /* Зона исходных карточек */
+        .cards-source {
+            display: flex;
+            gap: 20px;
+            margin-top: auto;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 20px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+            min-height: 200px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        /* Сама карточка */
+        .card {
+            width: 200px;
+            height: 200px;
+            cursor: grab;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            transition: transform 0.2s, box-shadow 0.2s;
+            background: white;
+        }
+
+        .card:active {
+            cursor: grabbing;
+            transform: scale(1.05);
+        }
+
+        .card img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            pointer-events: none; /* Чтобы картинка не мешала перетаскиванию div */
+        }
+
+        /* Стили для проверки */
+        .card.correct { border: 4px solid #4CAF50; }
+        .card.wrong { border: 4px solid #F44336; opacity: 0.7; }
+
+        button {
+            padding: 15px 40px;
+            font-size: 18px;
+            background: #2196F3;
+            color: white;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+            transition: 0.2s;
+        }
+        button:hover { background: #1976D2; transform: translateY(-2px); }
+
+    </style>
+</head>
+<body>
+
+    <div class="background"></div>
+    <div class="overlay"></div>
+
+    <h1>Расставь действия в правильном порядке</h1>
+
+    <!-- Слоты для сброса (1, 2, 3, 4) -->
+    <div class="slots-container">
+        <div class="slot" data-index="0"><div class="slot-number">1</div></div>
+        <div class="slot" data-index="1"><div class="slot-number">2</div></div>
+        <div class="slot" data-index="2"><div class="slot-number">3</div></div>
+        <div class="slot" data-index="3"><div class="slot-number">4</div></div>
+    </div>
+
+    <!-- Кнопка проверки -->
+    <button onclick="checkOrder()">Проверить ответ</button>
+
+    <!-- Контейнер, откуда берем карточки -->
+    <div class="cards-source" id="source-container">
+        <!-- Карточки будут добавлены через JS в случайном порядке -->
+    </div>
+
+    <script>
+        // Данные о карточках (ID картинок и их правильный порядок)
+        // correctOrderIndex: 0 - значит это первый шаг, 1 - второй и т.д.
+        const cardsData = [
+            { id: '2', src: '2.png', correctOrderIndex: 0, name: 'Изучите инструкцию' },
+            { id: '3', src: '3.png', correctOrderIndex: 1, name: 'Проверьте оборудование' },
+            { id: '0', src: '0.png', correctOrderIndex: 3, name: 'Отключите приборы' },
+            { id: '1', src: '1.png', correctOrderIndex: 2, name: 'Соблюдайте чистоту' }
+        ];
+
+        // Перемешиваем массив для старта
+        cardsData.sort(() => Math.random() - 0.5);
+
+        const sourceContainer = document.getElementById('source-container');
+
+        // Генерация карточек
+        cardsData.forEach(data => {
+            const card = document.createElement('div');
+            card.classList.add('card');
+            card.setAttribute('draggable', 'true');
+            card.dataset.correctIndex = data.correctOrderIndex; // Запоминаем правильный ответ
+            card.dataset.id = data.id;
+            
+            const img = document.createElement('img');
+            img.src = data.src;
+            card.appendChild(img);
+
+            // События Drag & Drop для карточки
+            card.addEventListener('dragstart', (e) => {
+                e.dataTransfer.setData('text/plain', data.id);
+                card.style.opacity = '0.5';
+            });
+            card.addEventListener('dragend', () => {
+                card.style.opacity = '1';
+            });
+
+            sourceContainer.appendChild(card);
+        });
+
+        // Логика Слотов
+        const slots = document.querySelectorAll('.slot');
+
+        slots.forEach(slot => {
+            slot.addEventListener('dragover', (e) => {
+                e.preventDefault(); // Разрешаем сброс
+                slot.classList.add('drag-over');
+            });
+
+            slot.addEventListener('dragleave', () => {
+                slot.classList.remove('drag-over');
+            });
+
+            slot.addEventListener('drop', (e) => {
+                e.preventDefault();
+                slot.classList.remove('drag-over');
+                
+                const cardId = e.dataTransfer.getData('text/plain');
+                const draggedCard = document.querySelector(`.card[data-id="${cardId}"]`);
+                
+                // Если в слоте уже есть карточка, возвращаем её в источник
+                if (slot.children.length > 1) { // >1 потому что там есть div slot-number
+                    const existingCard = slot.querySelector('.card');
+                    sourceContainer.appendChild(existingCard);
+                }
+
+                slot.appendChild(draggedCard);
+            });
+        });
+
+        // Клик по слоту возвращает карточку назад (для удобства)
+        slots.forEach(slot => {
+            slot.addEventListener('click', () => {
+                const card = slot.querySelector('.card');
+                if (card) {
+                    sourceContainer.appendChild(card);
+                    // Сброс стилей проверки
+                    card.classList.remove('correct', 'wrong');
+                }
+            });
+        });
+
+        // Функция проверки
+        function checkOrder() {
+            let allCorrect = true;
+            slots.forEach((slot, index) => {
+                const card = slot.querySelector('.card');
+                if (card) {
+                    const correctIndex = parseInt(card.dataset.correctIndex);
+                    if (correctIndex === index) {
+                        card.classList.add('correct');
+                        card.classList.remove('wrong');
+                    } else {
+                        card.classList.add('wrong');
+                        card.classList.remove('correct');
+                        allCorrect = false;
+                    }
+                } else {
+                    allCorrect = false;
+                }
+            });
+
+            if (allCorrect) {
+                alert('🎉 Отлично! Всё верно!');
+            } else {
+                alert('❌ Есть ошибки. Попробуй еще раз.');
+            }
+        }
+    </script>
+</body>
+</html>
